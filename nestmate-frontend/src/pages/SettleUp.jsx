@@ -11,6 +11,8 @@ export default function SettleUp() {
   const [payTo, setPayTo] = useState('')
   const [payAmount, setPayAmount] = useState('')
   const [payNote, setPayNote] = useState('')
+  const [payMethod, setPayMethod] = useState('Cash')
+  const [upiVpa, setUpiVpa] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -29,11 +31,14 @@ export default function SettleUp() {
   const handlePay = async (e) => {
     e.preventDefault()
     setError('')
+    const finalNote = payNote.trim()
+      ? `${payNote.trim()} (${payMethod})`
+      : `${payMethod} payment`
     try {
-      await api.settleUp({ paidToUserId: parseInt(payTo), amount: parseFloat(payAmount), note: payNote })
+      await api.settleUp({ paidToUserId: parseInt(payTo), amount: parseFloat(payAmount), note: finalNote })
       await loadData()
       setShowPay(false)
-      setPayTo(''); setPayAmount(''); setPayNote('')
+      setPayTo(''); setPayAmount(''); setPayNote(''); setPayMethod('Cash'); setUpiVpa('')
     } catch (err) { setError(err.message) }
   }
 
@@ -41,7 +46,25 @@ export default function SettleUp() {
     setPayTo(String(toId))
     setPayAmount(String(amount))
     setPayNote('Settle up')
+    setPayMethod('Cash')
+    setUpiVpa('')
     setShowPay(true)
+  }
+
+  const payeeName = flat?.members?.find(m => String(m.id) === String(payTo))?.name || 'Payee'
+
+  const openUpiApp = (scheme) => {
+    setError('')
+    if (!upiVpa.trim()) { setError("Enter the payee's UPI ID first."); return }
+    if (!payAmount || parseFloat(payAmount) <= 0) { setError('Enter a valid amount first.'); return }
+    const params = new URLSearchParams({
+      pa: upiVpa.trim(),
+      pn: payeeName,
+      am: parseFloat(payAmount).toFixed(2),
+      cu: 'INR',
+      tn: payNote.trim() || 'NestMate settle up',
+    })
+    window.location.href = `${scheme}?${params.toString()}`
   }
 
   if (!flat) {
@@ -79,9 +102,41 @@ export default function SettleUp() {
               <input type="number" step="0.01" value={payAmount} onChange={e => setPayAmount(e.target.value)} required />
             </div>
             <div className="form-group">
-              <label>Note (optional)</label>
-              <input value={payNote} onChange={e => setPayNote(e.target.value)} placeholder="e.g. UPI payment" />
+              <label>Payment Method</label>
+              <select value={payMethod} onChange={e => setPayMethod(e.target.value)}>
+                <option>Cash</option>
+                <option>UPI</option>
+                <option>Debit Card</option>
+                <option>Credit Card</option>
+                <option>Net Banking</option>
+              </select>
             </div>
+            <div className="form-group">
+              <label>Note (optional)</label>
+              <input value={payNote} onChange={e => setPayNote(e.target.value)} placeholder="e.g. Rent share" />
+            </div>
+
+            {payMethod === 'UPI' && (
+              <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: '1rem', marginBottom: '1rem', background: 'var(--surface-2)' }}>
+                <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                  <label>Payee UPI ID (VPA)</label>
+                  <input value={upiVpa} onChange={e => setUpiVpa(e.target.value)} placeholder="e.g. name@okhdfcbank" />
+                </div>
+                <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '0.6rem' }}>
+                  Opens a payment of ₹{payAmount ? parseFloat(payAmount).toFixed(2) : '0.00'} to {payeeName}. Tap on your phone to launch the UPI app.
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <button type="button" className="btn btn-sm" onClick={() => openUpiApp('upi://pay')}>Any UPI app</button>
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => openUpiApp('tez://upi/pay')}>Google Pay</button>
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => openUpiApp('phonepe://pay')}>PhonePe</button>
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => openUpiApp('paytmmp://pay')}>Paytm</button>
+                </div>
+                <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.6rem' }}>
+                  "Any UPI app" shows every UPI app installed on your device. After paying, return here and tap "Confirm Payment" to record it.
+                </p>
+              </div>
+            )}
+
             <button className="btn" type="submit"><CheckCircle2 size={16} /> Confirm Payment</button>
           </form>
         </div>
